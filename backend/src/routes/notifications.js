@@ -87,6 +87,10 @@ async function testCardHandler(req, res) {
     ownerName: ownerName || 'Responsável Exemplo',
     authorName: ownerName || 'Criador Exemplo',
     organization: organization || 'Empresa Exemplo Ltda',
+    // Opcional: com um id de organização, o card de teste traz o link de silenciar
+    // (silenciar.js), assinado pelo segredo DESTE servidor — é o único jeito de testar o
+    // pedido de ponta a ponta, já que um código gerado em outra máquina não vale aqui.
+    organizationId: Number.parseInt(req.body.organizationId, 10) || null,
     orgCategory: orgCategory || 'Lead',
     dealType: dealType || 'Lead',
     funnel: funnel || 'Funil Principal',
