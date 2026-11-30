@@ -288,3 +288,30 @@ test('rodada: negócio atualizado depois do pedido volta a avisar', async () => 
   assert.equal(envios[DONO], 1);
   assert.equal(envios[AUTOR], 1);
 });
+
+// ── 4. Card de teste do painel ────────────────────────────────────
+
+test('card de teste: com organizationId traz o link de silenciar; sem ele, não', async () => {
+  const { testCardHandler } = require('../src/routes/notifications');
+  const res = { status: () => res, json: () => res };
+  await testCardHandler(
+    { body: { email: 'teste@exemplo.invalid', organizationId: '999999999' } },
+    res,
+  );
+  const comLink = htmlPorDestinatario['teste@exemplo.invalid'];
+  assert.ok(comLink.includes('Não quero mais receber avisos de'));
+  assert.ok(
+    comLink.includes(
+      encodeURIComponent(
+        `[${codigoSilenciar('teste@exemplo.invalid', 999999999)}]`,
+      ),
+    ),
+  );
+
+  await testCardHandler({ body: { email: 'outro@exemplo.invalid' } }, res);
+  assert.ok(
+    !htmlPorDestinatario['outro@exemplo.invalid'].includes(
+      'Não quero mais receber',
+    ),
+  );
+});
