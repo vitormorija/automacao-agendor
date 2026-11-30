@@ -169,6 +169,7 @@ app.use('/api/deals', require('./routes/deals'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/config', require('./routes/config'));
 app.use('/api/reports', require('./routes/reports'));
+app.use('/api/silenciamentos', require('./routes/silenciamentos'));
 
 // ── Serve o frontend buildado em produção ────────────────────────
 const frontendDist = path.join(__dirname, '../../frontend/dist');

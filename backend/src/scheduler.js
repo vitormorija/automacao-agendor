@@ -18,6 +18,7 @@ const {
   sendOwnerWeeklySummary,
 } = require('./emailer');
 const logger = require('./logger');
+const { destinatariosEfetivos } = require('./silenciar');
 
 // ── Ritmo de envio ────────────────────────────────────────────────
 // Pausa entre dois envios consecutivos da mesma rodada.
@@ -100,6 +101,8 @@ async function runCheck() {
     // mede os dois contadores valendo números DIFERENTES na MESMA rodada, e é essa diferença que
     // documenta a separação melhor do que qualquer comentário.
     skippedCategoriaIndecidivel: 0,
+    // Negócios que ficaram fora porque TODOS os destinatários silenciaram a empresa (silenciar.js).
+    skippedSilenciado: 0,
     // O NUMERADOR do alarme de supressão total: quantos negócios da rodada vieram da borda
     // marcados com a categoria indecidível. Nasce no literal pela mesma razão dos irmãos.
     //
@@ -266,7 +269,26 @@ async function runCheck() {
         continue;
       }
 
-      const hasRecipient = ownerEmail || authorEmail;
+      // Silêncio pedido por quem recebe (silenciar.js): a ÚLTIMA guarda, porque é a única que
+      // depende do destinatário e não do negócio. Ela age por destinatário — o dono pode ter
+      // silenciado e o autor não. Só quando ninguém sobra o negócio sai do envio, com motivo
+      // próprio; nenhuma linha entra no notification_log, como nas outras supressões.
+      const efetivos = destinatariosEfetivos({ deal, ownerEmail, authorEmail });
+      if (
+        efetivos.silenciados.length > 0 &&
+        !efetivos.ownerEmail &&
+        !efetivos.authorEmail
+      ) {
+        dealResult.skipped = true;
+        dealResult.skipReason =
+          'destinatário silenciou os avisos desta empresa';
+        results.skipped++;
+        results.skippedSilenciado++;
+        results.deals.push(dealResult);
+        continue;
+      }
+
+      const hasRecipient = efetivos.ownerEmail || efetivos.authorEmail;
       if (notificationsEnabled && hasRecipient) {
         // Registro do envio em DUAS etapas (REL-05, Decisão Q1). O insert continua
         // vindo ANTES do envio porque o log_id é o que identifica o clique no link
@@ -311,7 +333,7 @@ async function runCheck() {
             deal_id: deal.id,
             deal_title: deal.title,
             owner_name: deal.ownerName,
-            owner_email: ownerEmail,
+            owner_email: efetivos.ownerEmail,
             admin_email: adminEmails.join(', '),
             days_stale: deal.daysSinceUpdate,
             status: 'pending',
@@ -324,8 +346,8 @@ async function runCheck() {
 
           const emailResults = await sendStaleNotification({
             deal,
-            ownerEmail,
-            authorEmail,
+            ownerEmail: efetivos.ownerEmail,
+            authorEmail: efetivos.authorEmail,
             logId,
           });
           const allOk = emailResults.every((r) => r.success);
@@ -792,16 +814,19 @@ async function runCheckOnly() {
         ? users[deal.authorId]?.email || null
         : null;
       const jaNotificadoHoje = alreadyNotifiedToday(deal.id);
+      // A MESMA função que runCheck usa para o silêncio — ver o comentário lá.
+      const efetivos = destinatariosEfetivos({ deal, ownerEmail, authorEmail });
       return {
         ...deal,
         ownerEmail,
         authorEmail,
+        silenciadoPor: efetivos.silenciados,
         alreadyNotifiedToday: jaNotificadoHoje,
         seraNotificado:
           !deal.categoriaIndecidivel &&
           shouldNotifyOwner(deal) &&
           !jaNotificadoHoje &&
-          Boolean(ownerEmail || authorEmail) &&
+          Boolean(efetivos.ownerEmail || efetivos.authorEmail) &&
           notificationsEnabled,
       };
     });

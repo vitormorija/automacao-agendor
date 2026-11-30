@@ -34,6 +34,8 @@ const ADMINISTRATIVAS = [
   { path: '/api/notifications/test-summary', method: 'POST' },
   { path: '/api/notifications/test-owner-summary', method: 'POST' },
   { path: '/api/notifications/send-owner-summaries', method: 'POST' },
+  { path: '/api/silenciamentos', method: 'GET' },
+  { path: '/api/silenciamentos/1', method: 'DELETE' },
 ];
 
 // O lado simétrico, e igualmente importante: restringir demais quebra o painel para todo

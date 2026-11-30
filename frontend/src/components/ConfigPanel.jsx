@@ -297,7 +297,112 @@ export default function ConfigPanel() {
           {saving ? 'Salvando...' : 'Salvar configurações'}
         </button>
       </div>
+
+      <Silenciamentos />
     </div>
+  );
+}
+
+// Quem pediu, pela resposta de e-mail, para não receber os avisos de uma empresa
+// (backend/src/silenciar.js). Fica fora do formulário de propósito: reativar vale na hora,
+// sem passar pelo "Salvar configurações".
+function Silenciamentos() {
+  const [itens, setItens] = useState(null);
+  const [reativando, setReativando] = useState(null);
+
+  async function carregar() {
+    try {
+      const r = await fetch('/api/silenciamentos');
+      const d = await r.json();
+      setItens(d.ok ? d.silenciamentos : []);
+    } catch {
+      setItens([]);
+    }
+  }
+
+  useEffect(() => {
+    carregar();
+  }, []);
+
+  async function reativar(item) {
+    setReativando(item.id);
+    const toastId = toast.loading('Reativando avisos...');
+    try {
+      const r = await fetch(`/api/silenciamentos/${item.id}`, {
+        method: 'DELETE',
+      });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.message);
+      toast.success(
+        `Avisos de ${item.org_nome || 'empresa'} reativados para ${item.email}`,
+        { id: toastId },
+      );
+      await carregar();
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível reativar.', { id: toastId });
+    } finally {
+      setReativando(null);
+    }
+  }
+
+  const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR') : '—');
+  const ativos = (itens || []).filter((i) => !i.revogado_em);
+  const revogados = (itens || []).filter((i) => i.revogado_em);
+
+  return (
+    <Section title="Avisos silenciados">
+      <p className="text-xs text-gray-400">
+        Pedidos feitos pelo link “Não quero mais receber avisos de…” do e-mail.
+        O negócio volta a avisar sozinho se for atualizado e parar de novo; o
+        resumo semanal do admin continua mostrando tudo.
+      </p>
+      {itens === null ? (
+        <p className="text-sm text-gray-400">Carregando...</p>
+      ) : ativos.length === 0 ? (
+        <p className="text-sm text-gray-500">Nenhum aviso silenciado.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {ativos.map((i) => (
+            <li
+              key={i.id}
+              className="flex items-center justify-between gap-3 py-2.5"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-gray-800 truncate">
+                  {i.org_nome || `Empresa ${i.org_id}`}
+                </p>
+                <p className="text-xs text-gray-500 truncate">
+                  {i.email} · desde {data(i.criado_em)}
+                </p>
+              </div>
+              <button
+                onClick={() => reativar(i)}
+                disabled={reativando === i.id}
+                className="shrink-0 text-sm text-blue-600 hover:text-blue-800 disabled:opacity-50"
+              >
+                Reativar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {revogados.length > 0 && (
+        <details className="text-xs text-gray-500">
+          <summary className="cursor-pointer">
+            Reativados ({revogados.length})
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {revogados.map((i) => (
+              <li key={i.id}>
+                {i.org_nome || `Empresa ${i.org_id}`} · {i.email} · reativado em{' '}
+                {data(i.revogado_em)}
+                {i.revogado_por ? ` por ${i.revogado_por}` : ''}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Section>
   );
 }
 

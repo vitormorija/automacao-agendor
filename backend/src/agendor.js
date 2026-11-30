@@ -635,6 +635,7 @@ async function getStaleDeals(staleDays = 15) {
       authorId: deal.author?.id || null,
       authorName: deal.author?.name || null,
       organization: deal.organization?.name || null,
+      organizationId: deal.organization?.id || null,
       orgOwnerName: donoDaOrg?.name || null,
       responsavelDivergente,
       orgCategory,
