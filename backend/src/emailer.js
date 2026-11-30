@@ -194,42 +194,17 @@ function listaNegocios(deals) {
           </table>`;
 }
 
-// Retorna a BASE_URL pública do backend quando configurada e acessível externamente.
-// Se não houver BASE_URL ou ela apontar para localhost/127.0.0.1, retorna null —
-// nesse caso os emails usam o link direto do Agendor (sem tracking de cliques),
-// para não enviar URLs quebradas para usuários em outras máquinas/celulares.
-function getPublicBaseUrl() {
-  const raw = (process.env.BASE_URL || '').trim();
-  if (!raw) return null;
-  try {
-    const host = new URL(raw).hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host.endsWith('.local')
-    ) {
-      return null;
-    }
-    return raw.replace(/\/+$/, '');
-  } catch (_) {
-    return null;
-  }
-}
-
-function dealEmailHtml({ deal, ownerName, role, logId }) {
+function dealEmailHtml({ deal, ownerName, role, logId: _logId }) {
   // Ponto único de neutralização deste template. A partir daqui `deal` é a cópia segura:
   // qualquer campo novo que alguém interpole abaixo já nasce escapado.
   deal = negocioSeguro(deal);
   ownerName = escapeHtml(ownerName ?? '');
-  const publicBase = getPublicBaseUrl();
-  // Usa tracking apenas quando temos BASE_URL pública E logId — caso contrário,
-  // link direto para o card no Agendor (garante que sempre abre, sem depender do nosso servidor).
-  // O parâmetro `u` serve de fallback se o log_id for perdido (DB resetado, log antigo).
-  const trackUrl =
-    publicBase && logId && deal.webUrl
-      ? `${publicBase}/api/track/click?log_id=${logId}&u=${encodeURIComponent(deal.webUrl)}`
-      : deal.webUrl;
+  // O botão aponta DIRETO para o card no Agendor (nov/2026). Antes ele passava por
+  // `${BASE_URL}/api/track/click` para registrar o clique, mas o servidor só é alcançável
+  // pela VPN da Cadmus: quem abria o e-mail fora dela (celular, casa) caía num link que não
+  // abria — 1 clique registrado em 1.763 avisos. A rota /api/track continua no ar porque os
+  // e-mails já enviados apontam para ela. `logId` segue na assinatura para os chamadores.
+  const linkDoCard = deal.webUrl;
   const updatedDate = new Date(deal.updatedAt).toLocaleDateString('pt-BR');
   const color = urgencyColor(deal.daysSinceUpdate);
   const dias = `<strong style="color:${color};">${deal.daysSinceUpdate} dias</strong>`;
@@ -270,7 +245,7 @@ function dealEmailHtml({ deal, ownerName, role, logId }) {
             <p style="margin:6px 0 0 0;font-size:13px;color:#6b7280;">${etapa}última atualização em ${updatedDate}</p>
           </div>
 ${avisoDivergencia}
-          ${botaoEmail(trackUrl, 'Abrir no Agendor')}
+          ${botaoEmail(linkDoCard, 'Abrir no Agendor')}
 
           ${rodapeEmail('Só contam atualizações feitas no card do negócio. Aviso automático, repetido a cada dia em que o negócio seguir parado.')}`);
 }

@@ -124,3 +124,24 @@ test('o nome do responsável da empresa sai escapado', () => {
   });
   assert.ok(!h.includes(carga));
 });
+
+test('botão abre o card direto no Agendor, mesmo com BASE_URL e logId', () => {
+  const antes = process.env.BASE_URL;
+  process.env.BASE_URL = 'http://10.10.15.23';
+  try {
+    const h = dealEmailHtml({
+      deal: NEGOCIO,
+      ownerName: 'Fulana',
+      role: 'owner',
+      logId: 99,
+    });
+    assert.ok(
+      !h.includes('/api/track/click'),
+      'o botão ainda passa pelo servidor da VPN',
+    );
+    assert.ok(h.includes('href="https://web.agendor.com.br/deal/4242"'));
+  } finally {
+    if (antes === undefined) delete process.env.BASE_URL;
+    else process.env.BASE_URL = antes;
+  }
+});
