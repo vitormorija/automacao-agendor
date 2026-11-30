@@ -34,7 +34,9 @@ function negocioMalicioso(extra = {}) {
     organization: `Empresa ${PAYLOAD}`,
     orgCategory: PAYLOAD,
     funnel: `Funil ${ASPAS}`,
-    stage: PAYLOAD,
+    // A etapa leva as DUAS cargas: os templates minimalistas (nov/2026) não exibem mais o
+    // funil, e a etapa é o campo de texto livre que continua em todos eles.
+    stage: `${PAYLOAD} ${ASPAS}`,
     dealType: 'Lead',
     ownerName: PAYLOAD,
     daysSinceUpdate: 20,
