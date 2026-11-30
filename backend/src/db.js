@@ -91,6 +91,29 @@ try {
   );
 } catch (_) {}
 
+// ── Silenciamentos ───────────────────────────────────────────────
+// Pedido de quem recebe os avisos para parar de receber os de uma EMPRESA (nov/2026). Chega
+// por resposta de e-mail (caixaDeEntrada.js) porque o servidor só é alcançável pela VPN.
+// A regra de uso mora em silenciar.js: o pedido cala os negócios daquela empresa que NÃO
+// foram atualizados depois dele — atualizou e voltou a parar, o aviso volta. Nada é apagado:
+// revogar só preenche `revogado_em`, para o admin ver o histórico no painel.
+try {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS silenciamentos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      org_id INTEGER NOT NULL,
+      org_nome TEXT,
+      criado_em TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      revogado_em TEXT,
+      revogado_por TEXT
+    );
+  `);
+  db.exec(
+    `CREATE INDEX IF NOT EXISTS idx_silenciamentos_email_org ON silenciamentos (email, org_id)`,
+  );
+} catch (_) {}
+
 // Log de acessos ao sistema
 try {
   db.exec(`
@@ -507,6 +530,57 @@ function getLoginLogs(limit = 50) {
     .all(limit);
 }
 
+// ── Silenciamentos ───────────────────────────────────────────────
+// E-mail sempre em minúsculas: é ele que liga o pedido (remetente da resposta) ao destinatário
+// do aviso (cadastro do Agendor), e a caixa das letras não é confiável entre os dois.
+
+// Idempotente: um segundo pedido para a mesma empresa, com o primeiro ainda ativo, não cria
+// linha nova — devolve a existente.
+function criarSilenciamento({ email, orgId, orgNome }) {
+  const alvo = String(email).trim().toLowerCase();
+  const ativo = silenciamentoAtivo(alvo, orgId);
+  if (ativo) return { ...ativo, novo: false };
+  const r = db
+    .prepare(
+      'INSERT INTO silenciamentos (email, org_id, org_nome) VALUES (?, ?, ?)',
+    )
+    .run(alvo, orgId, orgNome || null);
+  return {
+    ...db
+      .prepare('SELECT * FROM silenciamentos WHERE id = ?')
+      .get(r.lastInsertRowid),
+    novo: true,
+  };
+}
+
+function silenciamentoAtivo(email, orgId) {
+  return db
+    .prepare(
+      `SELECT * FROM silenciamentos
+       WHERE email = ? AND org_id = ? AND revogado_em IS NULL
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get(String(email).trim().toLowerCase(), orgId);
+}
+
+function listarSilenciamentos() {
+  return db
+    .prepare('SELECT * FROM silenciamentos ORDER BY id DESC LIMIT 500')
+    .all();
+}
+
+// Devolve true se havia um silenciamento ATIVO com esse id para revogar.
+function revogarSilenciamento(id, por) {
+  const r = db
+    .prepare(
+      `UPDATE silenciamentos
+       SET revogado_em = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revogado_por = ?
+       WHERE id = ? AND revogado_em IS NULL`,
+    )
+    .run(por || null, id);
+  return r.changes > 0;
+}
+
 // Fecha a conexão com o banco (usado no graceful shutdown).
 function closeDb() {
   try {
@@ -546,4 +620,8 @@ module.exports = {
   logAudit,
   getAuditLogs,
   getLoginLogs,
+  criarSilenciamento,
+  silenciamentoAtivo,
+  listarSilenciamentos,
+  revogarSilenciamento,
 };

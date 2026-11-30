@@ -51,6 +51,11 @@ const server = app.listen(PORT, () => {
   checkBaseUrl();
   const { scheduleTask } = require('./scheduler');
   scheduleTask();
+  // Pedidos de silenciar chegam por resposta de e-mail (caixaDeEntrada.js). Só em produção: em
+  // desenvolvimento o .env local abre a MESMA caixa e aplicaria pedidos reais.
+  if (process.env.NODE_ENV === 'production') {
+    require('./caixaDeEntrada').iniciarCaixaDeEntrada();
+  }
 });
 
 // ── Graceful shutdown ────────────────────────────────────────────
@@ -65,6 +70,7 @@ function shutdown(signal) {
   const { stopTasks } = require('./scheduler');
   const { closeDb } = require('./db');
   stopTasks();
+  require('./caixaDeEntrada').pararCaixaDeEntrada();
 
   server.close(() => {
     closeDb();

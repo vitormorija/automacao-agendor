@@ -2,6 +2,7 @@ const nodemailer = require('nodemailer');
 const { getConfig } = require('./db');
 const { shouldNotifyOwner } = require('./agendor');
 const logger = require('./logger');
+const { linkSilenciar } = require('./silenciar');
 
 // A senha SMTP é a ÚNICA credencial deste transporte que vem do ambiente, e não da
 // tabela `config` — exceção deliberada ao padrão do projeto (D-01, CFG-01). Host,
@@ -194,7 +195,14 @@ function listaNegocios(deals) {
           </table>`;
 }
 
-function dealEmailHtml({ deal, ownerName, role, logId: _logId }) {
+function dealEmailHtml({ deal, ownerName, role, logId: _logId, destinatario }) {
+  // O link de silenciar é montado com o nome CRU da empresa: ele vai codificado por
+  // encodeURIComponent dentro do mailto, e o href inteiro passa por escapeHtml logo abaixo.
+  const mailtoSilenciar = linkSilenciar({
+    email: destinatario,
+    orgId: deal?.organizationId,
+    orgNome: deal?.organization,
+  });
   // Ponto único de neutralização deste template. A partir daqui `deal` é a cópia segura:
   // qualquer campo novo que alguém interpole abaixo já nasce escapado.
   deal = negocioSeguro(deal);
@@ -229,6 +237,13 @@ function dealEmailHtml({ deal, ownerName, role, logId: _logId }) {
           </p>`
     : '';
 
+  // Silenciar (silenciar.js): uma resposta de e-mail, e não um link para o servidor — ele só é
+  // alcançável pela VPN. Só aparece quando há empresa: o silêncio é por empresa.
+  const silenciar = mailtoSilenciar
+    ? `
+          <p style="margin:8px 0 0 0;font-size:12px;line-height:1.5;"><a href="${escapeHtml(mailtoSilenciar)}" style="color:#9ca3af;">Não quero mais receber avisos de ${deal.organization}</a></p>`
+    : '';
+
   const empresa = deal.organization || deal.title;
   const subtitulo = deal.organization
     ? `<p style="margin:2px 0 0 0;font-size:14px;color:#6b7280;">${deal.title}</p>`
@@ -247,7 +262,7 @@ function dealEmailHtml({ deal, ownerName, role, logId: _logId }) {
 ${avisoDivergencia}
           ${botaoEmail(linkDoCard, 'Abrir no Agendor')}
 
-          ${rodapeEmail('Só contam atualizações feitas no card do negócio. Aviso automático, repetido a cada dia em que o negócio seguir parado.')}`);
+          ${rodapeEmail('Só contam atualizações feitas no card do negócio. Aviso automático, repetido a cada dia em que o negócio seguir parado.')}${silenciar}`);
 }
 
 // Envia um e-mail com retry automático em caso de falha de rede (ECONNRESET, Timeout)
@@ -380,6 +395,7 @@ async function sendStaleNotification({ deal, ownerEmail, authorEmail, logId }) {
             ownerName: deal.ownerName,
             role: 'owner',
             logId,
+            destinatario: ownerEmail,
           }),
         },
       );
@@ -403,6 +419,7 @@ async function sendStaleNotification({ deal, ownerEmail, authorEmail, logId }) {
             ownerName: deal.authorName,
             role: 'author',
             logId,
+            destinatario: authorEmail,
           }),
         },
       );
@@ -493,6 +510,24 @@ async function sendResetPasswordEmail({ to, resetUrl }) {
     from,
     to,
     subject: 'Redefinição de senha · Automação Agendor',
+    html,
+  });
+}
+
+// Resposta ao pedido de silenciar (caixaDeEntrada.js). Confirma o que foi feito e como desfazer,
+// para que ninguém fique sem aviso sem saber por quê.
+async function sendConfirmacaoSilenciamento({ to, orgNome }) {
+  const transporter = createTransporter();
+  const from = getConfig('smtp_from') || getConfig('smtp_user');
+  const empresa = escapeHtml(orgNome || 'esta empresa');
+  const html = layoutEmail(`
+          <p style="margin:0 0 12px 0;">Pronto: você não vai mais receber os avisos dos negócios parados de <strong>${empresa}</strong>.</p>
+          <p style="margin:0;">Se um desses negócios for atualizado e voltar a ficar parado, o aviso volta. Para receber de novo antes disso, peça a um administrador da Automação Agendor.</p>
+          ${rodapeEmail('Resposta automática ao seu pedido de silenciar.')}`);
+  await transporter.sendMail({
+    from,
+    to,
+    subject: assuntoSeguro(`Avisos silenciados · ${orgNome || 'empresa'}`),
     html,
   });
 }
@@ -621,6 +656,7 @@ async function sendOwnerWeeklySummary({ deals, users }) {
 }
 
 module.exports = {
+  sendConfirmacaoSilenciamento,
   sendStaleNotification,
   sendWeeklySummary,
   sendOwnerWeeklySummary,
