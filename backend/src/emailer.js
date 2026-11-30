@@ -165,128 +165,57 @@ function dealEmailHtml({ deal, ownerName, role, logId }) {
       ? `${publicBase}/api/track/click?log_id=${logId}&u=${encodeURIComponent(deal.webUrl)}`
       : deal.webUrl;
   const updatedDate = new Date(deal.updatedAt).toLocaleDateString('pt-BR');
-  const createdDate = new Date(deal.createdAt).toLocaleDateString('pt-BR');
   const color = urgencyColor(deal.daysSinceUpdate);
+  const dias = `<strong style="color:${color};">${deal.daysSinceUpdate} dias</strong>`;
 
-  // O aviso é sempre sobre o NEGÓCIO (a oportunidade), nunca sobre a empresa. Até nov/2026 o
-  // texto dizia "Lead parado" quando a empresa era da categoria Lead (ou sem categoria), e quem
-  // recebia ia conferir a EMPRESA — que pode ter outro dono e atualizações recentes — e concluía
-  // que o aviso estava errado. Lead/Negócio continua aparecendo, mas só como tipo de cliente.
-  const greeting =
+  // Layout minimalista (nov/2026): o comercial recebe estes avisos todo dia, e o formato
+  // anterior — cabeçalho colorido, selo de tipo, seis campos, dica e rodapé longos — era
+  // lido como ruído. Fica só o que decide a ação: qual empresa, qual negócio, desde quando,
+  // e o botão. O aviso é sempre sobre o NEGÓCIO, nunca sobre a empresa: "Lead parado" fazia
+  // quem recebia conferir a EMPRESA (outro dono, atualizações recentes) e concluir que o
+  // aviso estava errado.
+  const frase =
     role === 'author'
-      ? `Olá, <strong>${ownerName}</strong>! Um negócio que você criou está sem atualização há <strong style="color:${color};">${deal.daysSinceUpdate} dias</strong>.`
-      : `Olá, <strong>${ownerName}</strong>! Um negócio sob sua responsabilidade está sem atualização há <strong style="color:${color};">${deal.daysSinceUpdate} dias</strong>.`;
+      ? `Um negócio que você criou está sem atualização há ${dias}.`
+      : `Este negócio está sem atualização há ${dias}.`;
 
   // Responsável divergente (ver agendor.js, getStaleDeals): a empresa mudou de dono e o
   // negócio ficou no nome anterior. Diz o que fazer, porque é isso que encerra os avisos.
   const avisoDivergencia = deal.responsavelDivergente
     ? `
-          <table width="100%" cellpadding="0" cellspacing="0" style="background:#fffbeb;border-left:3px solid #d97706;border-radius:4px;margin-bottom:20px;">
-            <tr><td style="padding:12px 16px;">
-              <p style="margin:0;font-size:13px;color:#92400e;line-height:1.5;">
-                <strong>Atenção: responsáveis diferentes.</strong> A empresa <strong>${deal.organization || '—'}</strong> hoje está com <strong>${deal.orgOwnerName}</strong>, mas este negócio continua no nome de <strong>${deal.ownerName || '—'}</strong> — ao transferir uma empresa, o Agendor não transfere os negócios dela.<br>
-                Se este negócio deveria ter acompanhado a empresa, transfira-o para quem cuida dela; se a oportunidade acabou, encerre-o como perdido. Se ele continua com você, basta atualizá-lo no card.
-              </p>
-            </td></tr>
-          </table>`
+          <p style="margin:0 0 20px 0;padding:10px 12px;background:#fffbeb;border-radius:6px;font-size:13px;color:#92400e;line-height:1.5;">
+            A empresa está com <strong>${deal.orgOwnerName}</strong>, mas o negócio continua no nome de <strong>${deal.ownerName || '—'}</strong>. Se ele deveria ter acompanhado a empresa, transfira-o; se a oportunidade acabou, encerre-o.
+          </p>`
     : '';
+
+  const empresa = deal.organization || deal.title;
+  const subtitulo = deal.organization
+    ? `<p style="margin:2px 0 0 0;font-size:14px;color:#6b7280;">${deal.title}</p>`
+    : '';
+  const etapa = deal.stage ? `${deal.stage} · ` : '';
 
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:32px 16px;">
+<body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 16px;">
     <tr><td align="center">
-      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+      <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
+        <tr><td style="font-size:15px;color:#374151;line-height:1.5;">
 
-        <!-- Header -->
-        <tr><td style="background:#1a56db;border-radius:10px 10px 0 0;padding:24px 28px;">
-          <p style="margin:0;color:rgba(255,255,255,0.75);font-size:12px;letter-spacing:1px;text-transform:uppercase;">Automação Agendor · Monitor de Negócios</p>
-          <h1 style="margin:8px 0 0 0;color:#fff;font-size:20px;">⚠️ Negócio parado há ${deal.daysSinceUpdate} dias</h1>
-        </td></tr>
+          <p style="margin:0 0 4px 0;">Olá, ${ownerName}.</p>
+          <p style="margin:0 0 20px 0;">${frase}</p>
 
-        <!-- Body -->
-        <tr><td style="background:#fff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 10px 10px;padding:28px;">
-
-          <p style="margin:0 0 20px 0;font-size:15px;color:#374151;line-height:1.5;">${greeting}</p>
+          <div style="margin:0 0 20px 0;padding-left:12px;border-left:3px solid ${color};">
+            <p style="margin:0;font-size:18px;font-weight:700;color:#111827;">${empresa}</p>
+            ${subtitulo}
+            <p style="margin:6px 0 0 0;font-size:13px;color:#6b7280;">${etapa}última atualização em ${updatedDate}</p>
+          </div>
 ${avisoDivergencia}
+          <a href="${trackUrl}" style="display:inline-block;background:#1a56db;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:700;">Abrir no Agendor</a>
 
-          <!-- Deal card -->
-          <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:24px;">
-            <tr><td style="padding:16px 20px;border-bottom:1px solid #e5e7eb;">
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Tipo de cliente</span>
-                <span style="display:inline-block;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;
-                  background:${deal.dealType === 'Lead' ? '#eff6ff' : '#f0fdf4'};
-                  color:${deal.dealType === 'Lead' ? '#1d4ed8' : '#15803d'};
-                  border:1px solid ${deal.dealType === 'Lead' ? '#bfdbfe' : '#bbf7d0'};">
-                  ${deal.dealType === 'Lead' ? '🔵 Lead' : '🟢 Negócio'}
-                </span>
-              </div>
-              <p style="margin:0;font-size:17px;font-weight:700;color:#111827;">${deal.title}</p>
-            </td></tr>
-            <tr><td style="padding:16px 20px;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td width="50%" style="padding-bottom:12px;vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Empresa</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;color:#374151;">${deal.organization || '—'}</p>
-                  </td>
-                  <td width="50%" style="padding-bottom:12px;vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Categoria</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;color:#374151;">${deal.orgCategory || 'Indefinido'}</p>
-                  </td>
-                </tr>
-                <tr>
-                  <td width="50%" style="padding-bottom:12px;vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Funil</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;color:#374151;">${deal.funnel || '—'}</p>
-                  </td>
-                  <td width="50%" style="padding-bottom:12px;vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Etapa atual</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;color:#374151;">${deal.stage || '—'}</p>
-                  </td>
-                </tr>
-                <tr>
-                  <td width="50%" style="vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Criado em</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;color:#374151;">${createdDate}</p>
-                  </td>
-                  <td width="50%" style="vertical-align:top;">
-                    <p style="margin:0;font-size:11px;color:#9ca3af;text-transform:uppercase;">Última atualização</p>
-                    <p style="margin:3px 0 0 0;font-size:14px;font-weight:700;color:${color};">${updatedDate} · ${deal.daysSinceUpdate} dias atrás</p>
-                  </td>
-                </tr>
-              </table>
-            </td></tr>
-          </table>
-
-          <!-- CTA Button -->
-          <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
-            <tr><td align="center">
-              <a href="${trackUrl}"
-                style="display:inline-block;background:#1a56db;color:#fff;text-decoration:none;padding:13px 32px;border-radius:7px;font-size:15px;font-weight:700;">
-                Abrir card no Agendor →
-              </a>
-            </td></tr>
-            <tr><td align="center" style="padding-top:8px;">
-              <p style="margin:0;font-size:12px;color:#9ca3af;">Ou copie o link: <a href="${deal.webUrl}" style="color:#1a56db;">${deal.webUrl}</a></p>
-            </td></tr>
-          </table>
-
-          <!-- Dica -->
-          <table width="100%" cellpadding="0" cellspacing="0" style="background:#eff6ff;border-left:3px solid #1a56db;border-radius:4px;margin-bottom:20px;">
-            <tr><td style="padding:12px 16px;">
-              <p style="margin:0;font-size:12px;color:#1e40af;line-height:1.5;">
-                <strong>O que conta como atualização?</strong> Qualquer ação dentro do card do negócio: comentário, mudança de etapa, nova tarefa ou alteração de campos. Registros feitos só na empresa ou no contato não contam — abra o negócio pelo botão acima.
-              </p>
-            </td></tr>
-          </table>
-
-          <!-- Footer -->
-          <p style="margin:0;font-size:12px;color:#9ca3af;border-top:1px solid #f3f4f6;padding-top:16px;line-height:1.6;">
-            Este email foi enviado automaticamente pelo sistema de monitoramento do Agendor.<br>
-            Negócios ${rotuloDoCorteEmail()} sem movimentação há mais de ${getConfig('stale_days') || 15} dias são monitorados diariamente.
+          <p style="margin:28px 0 0 0;font-size:12px;color:#9ca3af;line-height:1.5;">
+            Só contam atualizações feitas no card do negócio. Aviso automático, repetido a cada dia em que o negócio seguir parado.
           </p>
 
         </td></tr>
@@ -361,8 +290,10 @@ async function sendMailWithRetry(transporter, mailOptions, retries = 3) {
 async function sendStaleNotification({ deal, ownerEmail, authorEmail, logId }) {
   let transporter = createTransporter();
   const from = getConfig('smtp_from') || getConfig('smtp_user');
+  // A EMPRESA abre o assunto: é o que a pessoa reconhece na caixa de entrada sem abrir o
+  // e-mail (o título do negócio costuma ser o nome de um contato). Sem empresa, cai no título.
   const subject = assuntoSeguro(
-    `⚠️ Negócio parado há ${deal.daysSinceUpdate} dias: ${deal.title}`,
+    `${deal.organization || deal.title} · negócio parado há ${deal.daysSinceUpdate} dias`,
   );
   const results = [];
 

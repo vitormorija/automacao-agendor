@@ -1,8 +1,8 @@
-// Texto do aviso por negócio (nov/2026).
+// Aviso por negócio — formato minimalista (nov/2026).
 //
-// 1. O aviso é sempre sobre o NEGÓCIO: "Lead parado" fazia quem recebia ir conferir a empresa.
-//    Lead/Negócio continua só como tipo de cliente.
-// 2. Quando a empresa tem outro responsável, o e-mail diz isso e diz o que fazer.
+// 1. A EMPRESA abre o assunto: é o que a pessoa reconhece na caixa de entrada sem abrir.
+// 2. O aviso é sempre sobre o NEGÓCIO: "Lead parado" fazia quem recebia ir conferir a empresa.
+// 3. Quando a empresa tem outro responsável, o e-mail diz isso e diz o que fazer.
 require('./setup');
 
 const { test, mock } = require('node:test');
@@ -29,69 +29,81 @@ const { dealEmailHtml } = _interno;
 
 const NEGOCIO = {
   id: 4242,
-  title: 'Negócio sintético',
+  title: 'Contato Sintético',
   ownerName: 'Fulana',
   organization: 'Organização Sintética',
   orgCategory: null,
   dealType: 'Lead',
   funnel: 'Funil Padrão',
+  stage: 'Proposta',
   daysSinceUpdate: 24,
   updatedAt: '2026-07-01T12:00:00.000Z',
   createdAt: '2026-05-01T12:00:00.000Z',
   webUrl: 'https://web.agendor.com.br/deal/4242',
 };
 
-test('tipo Lead: título e assunto dizem "Negócio parado", nunca "Lead parado"', async () => {
-  const html = dealEmailHtml({
-    deal: NEGOCIO,
-    ownerName: 'Fulana',
-    role: 'owner',
-  });
-  assert.ok(html.includes('Negócio parado há 24 dias'));
-  assert.ok(!html.includes('Lead parado'));
-  assert.ok(html.includes('Um negócio sob sua responsabilidade'));
-  assert.ok(html.includes('🔵 Lead'), 'o tipo de cliente continua visível');
+const html = (deal, extra = {}) =>
+  dealEmailHtml({ deal, ownerName: 'Fulana', role: 'owner', ...extra });
 
+async function assuntoDe(deal) {
   await sendStaleNotification({
-    deal: NEGOCIO,
+    deal,
     ownerEmail: 'dono@exemplo.invalid',
     logId: 1,
   });
+  return enviados.at(-1).subject;
+}
+
+test('assunto: abre com a empresa e fala em negócio', async () => {
   assert.equal(
-    enviados.at(-1).subject,
-    '⚠️ Negócio parado há 24 dias: Negócio sintético',
+    await assuntoDe(NEGOCIO),
+    'Organização Sintética · negócio parado há 24 dias',
   );
 });
 
-test('autor: a saudação também fala em negócio', () => {
-  const html = dealEmailHtml({
-    deal: NEGOCIO,
-    ownerName: 'Beltrano',
-    role: 'author',
-  });
-  assert.ok(html.includes('Um negócio que você criou'));
+test('assunto: sem empresa, usa o título do negócio', async () => {
+  assert.equal(
+    await assuntoDe({ ...NEGOCIO, organization: null }),
+    'Contato Sintético · negócio parado há 24 dias',
+  );
 });
 
-test('a dica explica que registro só na empresa não conta', () => {
-  const html = dealEmailHtml({
-    deal: NEGOCIO,
-    ownerName: 'Fulana',
-    role: 'owner',
-  });
+test('corpo: empresa, negócio, etapa, data e botão — e nada de "Lead parado"', () => {
+  const h = html(NEGOCIO);
+  assert.ok(h.includes('Organização Sintética'));
+  assert.ok(h.includes('Contato Sintético'));
+  assert.ok(h.includes('Proposta · última atualização em'));
+  assert.ok(h.includes('Este negócio está sem atualização há'));
+  assert.ok(h.includes('Abrir no Agendor'));
+  assert.ok(h.includes('href="https://web.agendor.com.br/deal/4242"'));
+  assert.ok(!h.includes('Lead parado'));
+});
+
+test('corpo: sem empresa, o título vira o destaque e não se repete', () => {
+  const h = html({ ...NEGOCIO, organization: null });
+  assert.equal(h.split('Contato Sintético').length - 1, 1);
+});
+
+test('autor: a frase diz que foi ele quem criou', () => {
   assert.ok(
-    html.includes('Registros feitos só na empresa ou no contato não contam'),
+    html(NEGOCIO, { role: 'author' }).includes('Um negócio que você criou'),
+  );
+});
+
+test('rodapé explica que registro só na empresa não conta', () => {
+  assert.ok(
+    html(NEGOCIO).includes('Só contam atualizações feitas no card do negócio'),
   );
 });
 
 test('responsáveis diferentes: o aviso aparece com os dois nomes', () => {
-  const html = dealEmailHtml({
-    deal: { ...NEGOCIO, responsavelDivergente: true, orgOwnerName: 'Ciclana' },
-    ownerName: 'Fulana',
-    role: 'owner',
+  const h = html({
+    ...NEGOCIO,
+    responsavelDivergente: true,
+    orgOwnerName: 'Ciclana',
   });
-  assert.ok(html.includes('responsáveis diferentes'));
-  assert.ok(html.includes('hoje está com <strong>Ciclana</strong>'));
-  assert.ok(html.includes('continua no nome de <strong>Fulana</strong>'));
+  assert.ok(h.includes('A empresa está com <strong>Ciclana</strong>'));
+  assert.ok(h.includes('continua no nome de <strong>Fulana</strong>'));
 });
 
 test('mesmo responsável (ou desconhecido): nenhum aviso', () => {
@@ -99,21 +111,16 @@ test('mesmo responsável (ou desconhecido): nenhum aviso', () => {
     {},
     { responsavelDivergente: false, orgOwnerName: 'Fulana' },
   ]) {
-    const html = dealEmailHtml({
-      deal: { ...NEGOCIO, ...extra },
-      ownerName: 'Fulana',
-      role: 'owner',
-    });
-    assert.ok(!html.includes('responsáveis diferentes'));
+    assert.ok(!html({ ...NEGOCIO, ...extra }).includes('A empresa está com'));
   }
 });
 
 test('o nome do responsável da empresa sai escapado', () => {
   const carga = '<script>alert(1)</script>';
-  const html = dealEmailHtml({
-    deal: { ...NEGOCIO, responsavelDivergente: true, orgOwnerName: carga },
-    ownerName: 'Fulana',
-    role: 'owner',
+  const h = html({
+    ...NEGOCIO,
+    responsavelDivergente: true,
+    orgOwnerName: carga,
   });
-  assert.ok(!html.includes(carga));
+  assert.ok(!h.includes(carga));
 });

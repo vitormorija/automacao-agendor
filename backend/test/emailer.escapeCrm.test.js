@@ -73,8 +73,10 @@ function assertNeutralizado(html, ondeVem) {
 }
 
 test('alerta diário: campos do CRM saem escapados', () => {
+  // O alerta minimalista (nov/2026) não exibe mais o funil, onde a fixture põe a carga de
+  // aspas; ela vai então para a etapa, que continua no e-mail — a prova segue sendo a mesma.
   const html = dealEmailHtml({
-    deal: negocioMalicioso(),
+    deal: negocioMalicioso({ stage: `Etapa ${ASPAS}` }),
     ownerName: PAYLOAD,
     role: 'owner',
     logId: 10,
