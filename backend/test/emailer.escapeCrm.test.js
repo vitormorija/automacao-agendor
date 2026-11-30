@@ -34,7 +34,9 @@ function negocioMalicioso(extra = {}) {
     organization: `Empresa ${PAYLOAD}`,
     orgCategory: PAYLOAD,
     funnel: `Funil ${ASPAS}`,
-    stage: PAYLOAD,
+    // A etapa leva as DUAS cargas: os templates minimalistas (nov/2026) não exibem mais o
+    // funil, e a etapa é o campo de texto livre que continua em todos eles.
+    stage: `${PAYLOAD} ${ASPAS}`,
     dealType: 'Lead',
     ownerName: PAYLOAD,
     daysSinceUpdate: 20,
@@ -73,10 +75,8 @@ function assertNeutralizado(html, ondeVem) {
 }
 
 test('alerta diário: campos do CRM saem escapados', () => {
-  // O alerta minimalista (nov/2026) não exibe mais o funil, onde a fixture põe a carga de
-  // aspas; ela vai então para a etapa, que continua no e-mail — a prova segue sendo a mesma.
   const html = dealEmailHtml({
-    deal: negocioMalicioso({ stage: `Etapa ${ASPAS}` }),
+    deal: negocioMalicioso(),
     ownerName: PAYLOAD,
     role: 'owner',
     logId: 10,
